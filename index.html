@@ -1,0 +1,2846 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Agent Server workflow streaming API developer prototype"
+    />
+    <title>Workflow Stream Inspector</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --bg: #f3f5f7;
+        --surface: #ffffff;
+        --surface-muted: #f8fafb;
+        --surface-strong: #edf1f4;
+        --line: #d8dee4;
+        --line-strong: #b9c3cc;
+        --text: #19242e;
+        --muted: #66747f;
+        --subtle: #8a969f;
+        --teal: #087f8c;
+        --teal-soft: #e4f4f3;
+        --blue: #2563eb;
+        --blue-soft: #eaf1ff;
+        --green: #147d64;
+        --green-soft: #e4f4ee;
+        --amber: #a4600b;
+        --amber-soft: #fff3d8;
+        --red: #b63b35;
+        --red-soft: #fdecea;
+        --purple: #6f4bb8;
+        --purple-soft: #f1ecfb;
+        --shadow: 0 12px 34px rgba(27, 39, 49, 0.11);
+        --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+        --sans: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI",
+          "PingFang SC", "Microsoft YaHei", sans-serif;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        min-width: 320px;
+        min-height: 100%;
+        background: var(--bg);
+        color: var(--text);
+        font-family: var(--sans);
+        font-size: 14px;
+        letter-spacing: 0;
+      }
+
+      body {
+        min-height: 100vh;
+        overflow: hidden;
+      }
+
+      button,
+      input,
+      textarea {
+        font: inherit;
+        letter-spacing: 0;
+      }
+
+      button {
+        color: inherit;
+      }
+
+      a {
+        color: var(--blue);
+        text-decoration: none;
+      }
+
+      code,
+      pre {
+        font-family: var(--mono);
+      }
+
+      .hidden {
+        display: none !important;
+      }
+
+      .app-shell {
+        display: grid;
+        grid-template-rows: 58px minmax(0, 1fr);
+        height: 100vh;
+        min-height: 620px;
+      }
+
+      .topbar {
+        display: flex;
+        align-items: center;
+        gap: 24px;
+        min-width: 0;
+        padding: 0 22px;
+        border-bottom: 1px solid var(--line);
+        background: var(--surface);
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 238px;
+      }
+
+      .brand-mark {
+        display: grid;
+        width: 30px;
+        height: 30px;
+        place-items: center;
+        border: 1px solid var(--text);
+        border-radius: 5px;
+        background: var(--text);
+        color: #fff;
+        font-family: var(--mono);
+        font-size: 12px;
+        font-weight: 700;
+      }
+
+      .brand-copy {
+        min-width: 0;
+      }
+
+      .brand-title {
+        overflow: hidden;
+        font-size: 14px;
+        font-weight: 700;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .prototype-label {
+        color: var(--amber);
+        font-family: var(--mono);
+        font-size: 10px;
+        font-weight: 700;
+        text-transform: uppercase;
+      }
+
+      .top-tabs {
+        display: flex;
+        align-self: stretch;
+        gap: 4px;
+      }
+
+      .top-tab {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 0 14px;
+        border: 0;
+        background: transparent;
+        color: var(--muted);
+        cursor: pointer;
+      }
+
+      .top-tab::after {
+        position: absolute;
+        right: 12px;
+        bottom: 0;
+        left: 12px;
+        height: 2px;
+        background: transparent;
+        content: "";
+      }
+
+      .top-tab.active {
+        color: var(--text);
+        font-weight: 650;
+      }
+
+      .top-tab.active::after {
+        background: var(--teal);
+      }
+
+      .top-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-left: auto;
+      }
+
+      .connection-state {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .status-dot {
+        width: 8px;
+        height: 8px;
+        flex: 0 0 8px;
+        border-radius: 50%;
+        background: var(--subtle);
+      }
+
+      .status-dot.running {
+        background: var(--blue);
+        box-shadow: 0 0 0 3px var(--blue-soft);
+      }
+
+      .status-dot.success {
+        background: var(--green);
+      }
+
+      .status-dot.error {
+        background: var(--red);
+      }
+
+      .screen {
+        display: none;
+        min-height: 0;
+      }
+
+      .screen.active {
+        display: grid;
+      }
+
+      #playground-screen {
+        grid-template-rows: auto minmax(0, 1fr);
+      }
+
+      .connection-band {
+        display: grid;
+        grid-template-columns: minmax(280px, 1.8fr) minmax(210px, 1fr) minmax(160px, 0.7fr) minmax(130px, 0.55fr);
+        gap: 12px;
+        padding: 10px 18px;
+        border-bottom: 1px solid var(--line);
+        background: var(--surface-muted);
+      }
+
+      .field {
+        min-width: 0;
+      }
+
+      .field label {
+        display: block;
+        margin-bottom: 5px;
+        color: var(--muted);
+        font-size: 11px;
+        font-weight: 650;
+        text-transform: uppercase;
+      }
+
+      .input-shell {
+        display: flex;
+        align-items: center;
+        min-width: 0;
+        height: 34px;
+        border: 1px solid var(--line);
+        border-radius: 5px;
+        background: var(--surface);
+      }
+
+      .input-shell:focus-within {
+        border-color: var(--teal);
+        box-shadow: 0 0 0 2px var(--teal-soft);
+      }
+
+      .input-shell > svg {
+        margin-left: 9px;
+        color: var(--subtle);
+      }
+
+      .input-shell input,
+      .input-shell select {
+        min-width: 0;
+        width: 100%;
+        height: 100%;
+        padding: 0 9px;
+        border: 0;
+        outline: 0;
+        background: transparent;
+        color: var(--text);
+        font-size: 12px;
+      }
+
+      .input-shell select {
+        appearance: none;
+        cursor: pointer;
+      }
+
+      .icon-button,
+      .compact-button {
+        display: inline-grid;
+        place-items: center;
+        border: 1px solid var(--line);
+        border-radius: 5px;
+        background: var(--surface);
+        cursor: pointer;
+      }
+
+      .icon-button {
+        width: 32px;
+        height: 32px;
+      }
+
+      .input-shell .icon-button {
+        width: 30px;
+        height: 30px;
+        flex: 0 0 30px;
+        border: 0;
+        border-left: 1px solid var(--line);
+        border-radius: 0;
+      }
+
+      .icon-button:hover,
+      .compact-button:hover {
+        border-color: var(--line-strong);
+        background: var(--surface-strong);
+      }
+
+      .workspace {
+        display: grid;
+        grid-template-columns: minmax(0, 1.35fr) minmax(360px, 0.65fr);
+        min-height: 0;
+        background: var(--surface);
+      }
+
+      .chat-pane,
+      .trace-pane {
+        min-width: 0;
+        min-height: 0;
+        background: var(--surface);
+      }
+
+      .chat-pane {
+        display: grid;
+        grid-template-rows: 48px minmax(0, 1fr) auto;
+      }
+
+      .trace-pane {
+        display: grid;
+        grid-template-rows: 48px auto minmax(180px, 0.9fr) minmax(220px, 1.1fr);
+        border-left: 1px solid var(--line);
+      }
+
+      .pane-header {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+        padding: 0 16px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .pane-title {
+        min-width: 0;
+        overflow: hidden;
+        font-size: 13px;
+        font-weight: 700;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .pane-meta {
+        overflow: hidden;
+        color: var(--muted);
+        font-family: var(--mono);
+        font-size: 11px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .pane-header .icon-button {
+        margin-left: auto;
+      }
+
+      .messages {
+        overflow: auto;
+        padding: 26px clamp(18px, 5vw, 64px) 92px;
+        background: #fbfcfd;
+      }
+
+      .message-row {
+        display: flex;
+        gap: 10px;
+        width: 100%;
+        max-width: 900px;
+        margin: 0 auto 22px;
+      }
+
+      .message-row.user {
+        justify-content: flex-end;
+      }
+
+      .message-avatar {
+        display: grid;
+        width: 30px;
+        height: 30px;
+        flex: 0 0 30px;
+        place-items: center;
+        border: 1px solid var(--line);
+        border-radius: 50%;
+        background: var(--surface);
+        color: var(--muted);
+      }
+
+      .message-body {
+        min-width: 0;
+        max-width: min(720px, calc(100% - 42px));
+      }
+
+      .message-author {
+        margin-bottom: 7px;
+        color: var(--muted);
+        font-size: 11px;
+        font-weight: 650;
+      }
+
+      .message-row.user .message-author {
+        text-align: right;
+      }
+
+      .bubble {
+        padding: 12px 14px;
+        border: 1px solid var(--line);
+        border-radius: 7px;
+        background: var(--surface);
+        line-height: 1.7;
+        overflow-wrap: anywhere;
+        white-space: pre-wrap;
+      }
+
+      .message-row.user .bubble {
+        border-color: #bed9d8;
+        background: var(--teal-soft);
+      }
+
+      .answer-streaming::after {
+        display: inline-block;
+        width: 6px;
+        height: 16px;
+        margin-left: 3px;
+        background: var(--teal);
+        content: "";
+        vertical-align: text-bottom;
+        animation: blink 0.9s steps(1) infinite;
+      }
+
+      @keyframes blink {
+        50% {
+          opacity: 0;
+        }
+      }
+
+      .reasoning-block {
+        margin-bottom: 10px;
+        border-left: 2px solid var(--purple);
+        padding-left: 10px;
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 1.6;
+        white-space: pre-wrap;
+      }
+
+      .tool-activity {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 7px;
+        margin-bottom: 10px;
+      }
+
+      .tool-chip {
+        display: inline-flex;
+        max-width: 100%;
+        min-height: 28px;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 9px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: var(--surface-muted);
+        color: var(--text);
+        cursor: pointer;
+        font-size: 12px;
+      }
+
+      .tool-chip:hover {
+        border-color: var(--teal);
+        background: var(--teal-soft);
+      }
+
+      .tool-chip .chip-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .tool-chip .status-dot {
+        width: 6px;
+        height: 6px;
+        flex-basis: 6px;
+      }
+
+      .tool-chip .workflow-mark {
+        color: var(--purple);
+      }
+
+      .message-error {
+        margin-top: 9px;
+        padding: 9px 10px;
+        border-left: 3px solid var(--red);
+        background: var(--red-soft);
+        color: #7b2824;
+        font-size: 12px;
+      }
+
+      .hitl-panel {
+        margin-top: 10px;
+        padding: 12px;
+        border: 1px solid #d8bf84;
+        border-radius: 6px;
+        background: #fffaf0;
+      }
+
+      .hitl-head {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        margin-bottom: 10px;
+        color: var(--amber);
+        font-size: 12px;
+        font-weight: 700;
+      }
+
+      .hitl-form {
+        display: grid;
+        gap: 10px;
+      }
+
+      .hitl-field {
+        display: grid;
+        gap: 5px;
+      }
+
+      .hitl-field label {
+        font-size: 11px;
+        font-weight: 650;
+      }
+
+      .hitl-field input,
+      .hitl-field select,
+      .hitl-field textarea {
+        width: 100%;
+        min-width: 0;
+        padding: 8px 9px;
+        border: 1px solid var(--line-strong);
+        border-radius: 5px;
+        outline: 0;
+        background: var(--surface);
+        color: var(--text);
+      }
+
+      .hitl-field textarea {
+        min-height: 72px;
+        resize: vertical;
+      }
+
+      .hitl-field select[multiple] {
+        min-height: 88px;
+      }
+
+      .hitl-field input:focus,
+      .hitl-field select:focus,
+      .hitl-field textarea:focus {
+        border-color: var(--teal);
+        box-shadow: 0 0 0 2px var(--teal-soft);
+      }
+
+      .hitl-actions {
+        display: flex;
+        justify-content: flex-end;
+      }
+
+      .hitl-actions .primary-button {
+        height: 36px;
+      }
+
+      .composer-wrap {
+        padding: 14px clamp(18px, 5vw, 64px) 70px;
+        border-top: 1px solid var(--line);
+        background: var(--surface);
+      }
+
+      .composer {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        gap: 8px;
+        max-width: 900px;
+        margin: 0 auto;
+        align-items: end;
+      }
+
+      .composer textarea {
+        min-width: 0;
+        width: 100%;
+        min-height: 44px;
+        max-height: 140px;
+        resize: vertical;
+        padding: 11px 12px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        outline: 0;
+        color: var(--text);
+        line-height: 1.5;
+      }
+
+      .composer textarea:focus {
+        border-color: var(--teal);
+        box-shadow: 0 0 0 2px var(--teal-soft);
+      }
+
+      .primary-button,
+      .secondary-button {
+        display: inline-flex;
+        height: 44px;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        padding: 0 15px;
+        border-radius: 6px;
+        cursor: pointer;
+        font-weight: 650;
+      }
+
+      .primary-button {
+        border: 1px solid var(--text);
+        background: var(--text);
+        color: #fff;
+      }
+
+      .primary-button:hover {
+        background: #2b3944;
+      }
+
+      .primary-button:disabled,
+      .secondary-button:disabled,
+      .icon-button:disabled {
+        cursor: not-allowed;
+        opacity: 0.45;
+      }
+
+      .secondary-button {
+        border: 1px solid var(--line);
+        background: var(--surface);
+        color: var(--text);
+      }
+
+      .composer .icon-button {
+        width: 44px;
+        height: 44px;
+      }
+
+      .trace-stats {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        border-bottom: 1px solid var(--line);
+        background: var(--surface-muted);
+      }
+
+      .trace-stat {
+        min-width: 0;
+        padding: 9px 10px;
+        border-right: 1px solid var(--line);
+      }
+
+      .trace-stat:last-child {
+        border-right: 0;
+      }
+
+      .trace-stat strong,
+      .trace-stat span {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .trace-stat strong {
+        font-family: var(--mono);
+        font-size: 13px;
+      }
+
+      .trace-stat span {
+        margin-top: 2px;
+        color: var(--muted);
+        font-size: 10px;
+      }
+
+      .tree-region,
+      .inspector-region {
+        min-height: 0;
+        overflow: auto;
+      }
+
+      .tree-region {
+        padding: 9px 8px 18px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .tree-empty,
+      .inspector-empty {
+        display: grid;
+        min-height: 120px;
+        place-items: center;
+        padding: 20px;
+        color: var(--muted);
+        text-align: center;
+      }
+
+      .tree-node-row {
+        position: relative;
+        display: grid;
+        grid-template-columns: 16px minmax(0, 1fr) auto;
+        gap: 7px;
+        width: 100%;
+        min-height: 34px;
+        align-items: center;
+        padding: 5px 7px;
+        border: 1px solid transparent;
+        border-radius: 5px;
+        background: transparent;
+        cursor: pointer;
+        text-align: left;
+      }
+
+      .tree-node-row:hover {
+        background: var(--surface-strong);
+      }
+
+      .tree-node-row.selected {
+        border-color: #b6d6d5;
+        background: var(--teal-soft);
+      }
+
+      .tree-node-icon {
+        display: grid;
+        width: 16px;
+        color: var(--muted);
+        place-items: center;
+      }
+
+      .tree-node-copy {
+        min-width: 0;
+      }
+
+      .tree-node-name,
+      .tree-node-meta {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .tree-node-name {
+        font-size: 12px;
+        font-weight: 650;
+      }
+
+      .tree-node-meta {
+        margin-top: 1px;
+        color: var(--muted);
+        font-family: var(--mono);
+        font-size: 9px;
+      }
+
+      .tree-status {
+        color: var(--muted);
+        font-size: 10px;
+      }
+
+      .tree-children {
+        position: relative;
+        margin-left: 15px;
+        padding-left: 11px;
+        border-left: 1px solid var(--line);
+      }
+
+      .orphan-flag {
+        color: var(--amber);
+        font-size: 9px;
+        font-weight: 700;
+      }
+
+      .inspector-region {
+        padding: 14px;
+        background: var(--surface);
+      }
+
+      .inspector-head {
+        display: flex;
+        align-items: flex-start;
+        gap: 9px;
+        margin-bottom: 12px;
+      }
+
+      .inspector-head-copy {
+        min-width: 0;
+        flex: 1;
+      }
+
+      .inspector-title {
+        overflow-wrap: anywhere;
+        font-size: 13px;
+        font-weight: 750;
+      }
+
+      .inspector-id {
+        margin-top: 3px;
+        color: var(--muted);
+        font-family: var(--mono);
+        font-size: 9px;
+        overflow-wrap: anywhere;
+      }
+
+      .status-badge,
+      .kind-badge {
+        display: inline-flex;
+        min-height: 21px;
+        align-items: center;
+        padding: 2px 7px;
+        border-radius: 4px;
+        font-size: 10px;
+        font-weight: 700;
+      }
+
+      .status-badge.running {
+        background: var(--blue-soft);
+        color: var(--blue);
+      }
+
+      .status-badge.success {
+        background: var(--green-soft);
+        color: var(--green);
+      }
+
+      .status-badge.error {
+        background: var(--red-soft);
+        color: var(--red);
+      }
+
+      .status-badge.cancelled,
+      .status-badge.incomplete,
+      .status-badge.waiting {
+        background: var(--amber-soft);
+        color: var(--amber);
+      }
+
+      .kind-badge {
+        margin-right: 6px;
+        background: var(--surface-strong);
+        color: var(--muted);
+      }
+
+      .detail-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+        margin-bottom: 12px;
+      }
+
+      .detail-value {
+        min-width: 0;
+        padding: 8px;
+        border: 1px solid var(--line);
+        border-radius: 5px;
+        background: var(--surface-muted);
+      }
+
+      .detail-value span,
+      .detail-value strong {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .detail-value span {
+        color: var(--muted);
+        font-size: 9px;
+        text-transform: uppercase;
+      }
+
+      .detail-value strong {
+        margin-top: 3px;
+        font-family: var(--mono);
+        font-size: 10px;
+        font-weight: 600;
+      }
+
+      .section-label {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        margin: 14px 0 7px;
+        color: var(--muted);
+        font-size: 10px;
+        font-weight: 750;
+        text-transform: uppercase;
+      }
+
+      .json-view,
+      .stream-view {
+        max-width: 100%;
+        margin: 0;
+        padding: 10px;
+        border: 1px solid var(--line);
+        border-radius: 5px;
+        background: #f7f9fa;
+        color: #26343e;
+        font-size: 10px;
+        line-height: 1.55;
+        overflow: auto;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+
+      .mini-flow {
+        display: grid;
+        gap: 5px;
+        max-width: 100%;
+        padding: 10px;
+        border: 1px solid var(--line);
+        border-radius: 5px;
+        overflow: auto;
+        background: var(--surface-muted);
+      }
+
+      .mini-flow-branch {
+        display: grid;
+        gap: 5px;
+        min-width: 0;
+      }
+
+      .mini-flow-children {
+        display: grid;
+        gap: 5px;
+        margin-left: 13px;
+        padding-left: 9px;
+        border-left: 1px solid var(--line-strong);
+      }
+
+      .mini-flow-node {
+        display: flex;
+        width: 100%;
+        min-width: 0;
+        height: 38px;
+        align-items: center;
+        gap: 6px;
+        padding: 0 8px;
+        border: 1px solid var(--line-strong);
+        border-radius: 5px;
+        background: var(--surface);
+        cursor: pointer;
+        font-size: 10px;
+      }
+
+      .mini-flow-node span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .model-tabs {
+        display: flex;
+        gap: 5px;
+        margin-bottom: 7px;
+        overflow-x: auto;
+      }
+
+      .model-tab,
+      .docs-language-tab {
+        min-height: 28px;
+        padding: 4px 9px;
+        border: 1px solid var(--line);
+        border-radius: 5px;
+        background: var(--surface);
+        cursor: pointer;
+        font-size: 10px;
+        white-space: nowrap;
+      }
+
+      .model-tab.active,
+      .docs-language-tab.active {
+        border-color: var(--purple);
+        background: var(--purple-soft);
+        color: var(--purple);
+        font-weight: 700;
+      }
+
+      .replay-controls {
+        display: grid;
+        grid-template-columns: 30px minmax(0, 1fr) auto;
+        gap: 8px;
+        align-items: center;
+        margin-bottom: 8px;
+      }
+
+      .replay-controls input[type="range"] {
+        min-width: 0;
+        width: 100%;
+        accent-color: var(--purple);
+      }
+
+      .replay-step {
+        color: var(--muted);
+        font-family: var(--mono);
+        font-size: 9px;
+      }
+
+      .docs-screen {
+        grid-template-columns: 220px minmax(0, 1fr);
+        min-height: 0;
+        overflow: hidden;
+        background: var(--surface);
+      }
+
+      .docs-nav {
+        overflow: auto;
+        padding: 20px 14px 80px;
+        border-right: 1px solid var(--line);
+        background: var(--surface-muted);
+      }
+
+      .docs-nav-title {
+        padding: 0 9px 10px;
+        color: var(--muted);
+        font-size: 10px;
+        font-weight: 750;
+        text-transform: uppercase;
+      }
+
+      .docs-nav a {
+        display: block;
+        padding: 8px 9px;
+        border-radius: 5px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .docs-nav a:hover {
+        background: var(--surface-strong);
+        color: var(--text);
+      }
+
+      .docs-content {
+        min-width: 0;
+        overflow: auto;
+        padding: 38px clamp(24px, 6vw, 90px) 110px;
+      }
+
+      .docs-article {
+        max-width: 980px;
+      }
+
+      .docs-kicker {
+        color: var(--teal);
+        font-family: var(--mono);
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+      }
+
+      .docs-content h1 {
+        margin: 8px 0 12px;
+        font-size: clamp(26px, 4vw, 38px);
+        line-height: 1.16;
+        letter-spacing: 0;
+      }
+
+      .docs-lead {
+        max-width: 760px;
+        margin: 0;
+        color: var(--muted);
+        font-size: 15px;
+        line-height: 1.75;
+      }
+
+      .docs-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 18px;
+      }
+
+      .docs-section {
+        scroll-margin-top: 20px;
+        margin-top: 46px;
+        padding-top: 4px;
+      }
+
+      .docs-section h2 {
+        margin: 0 0 12px;
+        font-size: 20px;
+        letter-spacing: 0;
+      }
+
+      .docs-section h3 {
+        margin: 24px 0 9px;
+        font-size: 14px;
+      }
+
+      .docs-section p,
+      .docs-section li {
+        color: #4b5a65;
+        line-height: 1.75;
+      }
+
+      .callout {
+        margin: 16px 0;
+        padding: 12px 14px;
+        border-left: 3px solid var(--amber);
+        background: var(--amber-soft);
+        color: #684009;
+        line-height: 1.65;
+      }
+
+      .callout.info {
+        border-left-color: var(--blue);
+        background: var(--blue-soft);
+        color: #234c9a;
+      }
+
+      .code-block {
+        position: relative;
+        margin: 12px 0;
+        border: 1px solid #27333d;
+        border-radius: 6px;
+        background: #1f2932;
+        color: #e7edf2;
+        overflow: hidden;
+      }
+
+      .code-block-head {
+        display: flex;
+        height: 36px;
+        align-items: center;
+        padding: 0 10px 0 13px;
+        border-bottom: 1px solid #35424d;
+        color: #aeb9c1;
+        font-family: var(--mono);
+        font-size: 10px;
+      }
+
+      .code-block-head button {
+        margin-left: auto;
+        border-color: #4a5863;
+        background: #28343e;
+        color: #dce5eb;
+      }
+
+      .code-block pre {
+        max-height: 560px;
+        margin: 0;
+        padding: 16px;
+        overflow: auto;
+        font-size: 11px;
+        line-height: 1.65;
+        white-space: pre;
+      }
+
+      .contract-table-wrap {
+        max-width: 100%;
+        overflow-x: auto;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+      }
+
+      .contract-table {
+        width: 100%;
+        min-width: 700px;
+        border-collapse: collapse;
+      }
+
+      .contract-table th,
+      .contract-table td {
+        padding: 10px 12px;
+        border-bottom: 1px solid var(--line);
+        text-align: left;
+        vertical-align: top;
+        line-height: 1.55;
+      }
+
+      .contract-table th {
+        background: var(--surface-muted);
+        color: var(--muted);
+        font-size: 10px;
+        text-transform: uppercase;
+      }
+
+      .contract-table td:first-child {
+        font-family: var(--mono);
+        font-size: 11px;
+        white-space: nowrap;
+      }
+
+      .prototype-switcher {
+        position: fixed;
+        z-index: 100;
+        bottom: 14px;
+        left: 50%;
+        display: grid;
+        grid-template-columns: 34px minmax(180px, auto) 34px;
+        align-items: center;
+        padding: 5px;
+        border: 1px solid #111a21;
+        border-radius: 7px;
+        background: #17212a;
+        box-shadow: var(--shadow);
+        color: #fff;
+        transform: translateX(-50%);
+      }
+
+      .prototype-switcher button {
+        display: grid;
+        height: 30px;
+        place-items: center;
+        border: 0;
+        border-radius: 4px;
+        background: transparent;
+        color: #fff;
+        cursor: pointer;
+      }
+
+      .prototype-switcher button:hover {
+        background: #2e3b46;
+      }
+
+      .variant-label {
+        min-width: 0;
+        padding: 0 12px;
+        overflow: hidden;
+        font-family: var(--mono);
+        font-size: 10px;
+        text-align: center;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .trace-toggle {
+        display: none;
+      }
+
+      body.variant-b .workspace {
+        display: block;
+        position: relative;
+        overflow: hidden;
+        background: #fbfcfd;
+      }
+
+      body.variant-b .chat-pane {
+        width: min(960px, 100%);
+        height: 100%;
+        margin: 0 auto;
+        border-right: 1px solid var(--line);
+        border-left: 1px solid var(--line);
+      }
+
+      body.variant-b .trace-pane {
+        position: fixed;
+        z-index: 60;
+        top: 58px;
+        right: 0;
+        bottom: 0;
+        width: min(470px, 92vw);
+        box-shadow: var(--shadow);
+        transform: translateX(102%);
+        transition: transform 180ms ease;
+      }
+
+      body.variant-b.trace-open .trace-pane {
+        transform: translateX(0);
+      }
+
+      body.variant-b .trace-toggle {
+        display: inline-grid;
+      }
+
+      body.variant-c .workspace {
+        grid-template-columns: minmax(420px, 0.9fr) minmax(0, 1.1fr);
+      }
+
+      body.variant-c .trace-pane {
+        order: -1;
+        border-right: 1px solid var(--line);
+        border-left: 0;
+      }
+
+      body.variant-c .chat-pane {
+        background: #fbfcfd;
+      }
+
+      @media (max-width: 900px) {
+        body {
+          overflow: auto;
+        }
+
+        .app-shell {
+          min-height: 100vh;
+          height: auto;
+        }
+
+        .brand {
+          min-width: 0;
+        }
+
+        .brand-copy {
+          display: none;
+        }
+
+        .connection-state span:last-child {
+          display: none;
+        }
+
+        .connection-band {
+          grid-template-columns: minmax(0, 1fr) minmax(170px, 0.75fr);
+        }
+
+        .connection-band .field:last-child {
+          display: none;
+        }
+
+        .workspace,
+        body.variant-c .workspace {
+          grid-template-columns: minmax(0, 1fr);
+        }
+
+        .chat-pane {
+          min-height: calc(100vh - 156px);
+        }
+
+        .trace-pane,
+        body.variant-c .trace-pane {
+          min-height: 760px;
+          order: initial;
+          border-top: 1px solid var(--line);
+          border-left: 0;
+        }
+
+        body.variant-b .chat-pane {
+          border: 0;
+        }
+
+        body.variant-b .trace-pane {
+          min-height: 0;
+          border-top: 0;
+        }
+
+        .docs-screen {
+          grid-template-columns: minmax(0, 1fr);
+        }
+
+        .docs-nav {
+          display: none;
+        }
+      }
+
+      @media (min-width: 901px) and (max-height: 619px) {
+        body {
+          overflow: auto;
+        }
+
+        .app-shell {
+          height: 620px;
+        }
+      }
+
+      @media (max-width: 620px) {
+        .topbar {
+          gap: 7px;
+          padding: 0 10px;
+        }
+
+        .top-tab {
+          padding: 0 9px;
+        }
+
+        .top-tab span {
+          display: none;
+        }
+
+        .connection-band {
+          grid-template-columns: minmax(0, 1fr);
+          padding: 9px 10px;
+        }
+
+        .connection-band .field:nth-child(2),
+        .connection-band .field:last-child {
+          display: none;
+        }
+
+        .messages {
+          padding: 18px 12px 32px;
+        }
+
+        .chat-pane {
+          min-height: calc(100dvh - 194px);
+        }
+
+        .message-avatar {
+          display: none;
+        }
+
+        .message-body {
+          max-width: 92%;
+        }
+
+        .composer-wrap {
+          padding: 10px;
+        }
+
+        .composer {
+          grid-template-columns: minmax(0, 1fr) 44px;
+        }
+
+        .composer .primary-button {
+          width: 44px;
+          padding: 0;
+        }
+
+        .composer .primary-button span {
+          display: none;
+        }
+
+        .composer .stop-button.hidden + .primary-button {
+          grid-column: 2;
+        }
+
+        .trace-stats {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .trace-stat:nth-child(2) {
+          border-right: 0;
+        }
+
+        .trace-stat:nth-child(-n + 2) {
+          border-bottom: 1px solid var(--line);
+        }
+
+        .docs-content {
+          padding: 28px 16px 100px;
+        }
+
+        .prototype-switcher {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body class="variant-a">
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-mark">&lt;/&gt;</div>
+          <div class="brand-copy">
+            <div class="brand-title">Workflow Stream Inspector</div>
+            <div class="prototype-label">Developer prototype</div>
+          </div>
+        </div>
+
+        <nav class="top-tabs" aria-label="Primary navigation">
+          <button class="top-tab active" type="button" data-screen="playground">
+            <i data-lucide="message-square" width="15" height="15"></i>
+            <span>对话调试</span>
+          </button>
+          <button class="top-tab" type="button" data-screen="docs">
+            <i data-lucide="book-open" width="15" height="15"></i>
+            <span>接口文档</span>
+          </button>
+        </nav>
+
+        <div class="top-actions">
+          <div class="connection-state" id="connection-state">
+            <span class="status-dot" id="connection-dot"></span>
+            <span id="connection-label">等待请求</span>
+          </div>
+          <button
+            class="icon-button trace-toggle"
+            type="button"
+            data-action="toggle-trace"
+            title="打开执行追踪"
+            aria-label="打开执行追踪"
+          >
+            <i data-lucide="panel-right-open" width="16" height="16"></i>
+          </button>
+        </div>
+      </header>
+
+      <section class="screen active" id="playground-screen">
+        <div class="connection-band">
+          <div class="field">
+            <label for="endpoint-input">Endpoint</label>
+            <div class="input-shell">
+              <i data-lucide="link" width="14" height="14"></i>
+              <input
+                id="endpoint-input"
+                type="url"
+                spellcheck="false"
+                value="https://bg.ainnovation.com/agent_server_dev/app/run/67da9f55e94749058d8df8308e31f174"
+              />
+            </div>
+          </div>
+          <div class="field">
+            <label for="api-key-input">X-API-Key</label>
+            <div class="input-shell">
+              <i data-lucide="key-round" width="14" height="14"></i>
+              <input id="api-key-input" type="password" autocomplete="off" />
+              <button
+                class="icon-button"
+                type="button"
+                data-action="toggle-key"
+                title="显示或隐藏 API Key"
+                aria-label="显示或隐藏 API Key"
+              >
+                <i data-lucide="eye" width="14" height="14"></i>
+              </button>
+            </div>
+          </div>
+          <div class="field">
+            <label for="transport-input">Browser transport</label>
+            <div class="input-shell">
+              <i data-lucide="route" width="14" height="14"></i>
+              <select id="transport-input">
+                <option value="direct">Direct HTTPS</option>
+                <option value="proxy">Same-origin proxy (Nginx)</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label for="username-input">Caller ID (optional)</label>
+            <div class="input-shell">
+              <i data-lucide="user-round" width="14" height="14"></i>
+              <input id="username-input" type="text" value="workflow-demo" />
+            </div>
+          </div>
+        </div>
+
+        <main class="workspace">
+          <section class="chat-pane" aria-label="Chat playground">
+            <header class="pane-header">
+              <div class="pane-title">开发者对话</div>
+              <div class="pane-meta" id="run-meta">input: q</div>
+              <button
+                class="icon-button"
+                type="button"
+                data-action="clear-chat"
+                title="清空当前会话"
+                aria-label="清空当前会话"
+              >
+                <i data-lucide="trash-2" width="15" height="15"></i>
+              </button>
+            </header>
+
+            <div class="messages" id="messages" aria-live="polite"></div>
+
+            <div class="composer-wrap">
+              <form class="composer" id="chat-form">
+                <textarea
+                  id="question-input"
+                  name="q"
+                  rows="1"
+                  placeholder="输入问题，例如：查询北京今天的天气，并推荐景点和酒店"
+                  required
+                ></textarea>
+                <button
+                  class="icon-button stop-button hidden"
+                  id="stop-button"
+                  type="button"
+                  data-action="stop-run"
+                  title="停止接收本次响应"
+                  aria-label="停止接收本次响应"
+                >
+                  <i data-lucide="square" width="15" height="15"></i>
+                </button>
+                <button class="primary-button" id="send-button" type="submit">
+                  <i data-lucide="send" width="15" height="15"></i>
+                  <span>发送</span>
+                </button>
+              </form>
+            </div>
+          </section>
+
+          <aside class="trace-pane" id="trace-pane" aria-label="Execution trace">
+            <header class="pane-header">
+              <div class="pane-title">执行追踪</div>
+              <div class="pane-meta" id="trace-request-id">No request</div>
+              <button
+                class="icon-button trace-toggle"
+                type="button"
+                data-action="toggle-trace"
+                title="关闭执行追踪"
+                aria-label="关闭执行追踪"
+              >
+                <i data-lucide="panel-right-close" width="16" height="16"></i>
+              </button>
+            </header>
+            <div class="trace-stats" id="trace-stats"></div>
+            <div class="tree-region" id="trace-tree"></div>
+            <div class="inspector-region" id="node-inspector"></div>
+          </aside>
+        </main>
+      </section>
+
+      <section class="screen docs-screen" id="docs-screen">
+        <aside class="docs-nav">
+          <div class="docs-nav-title">Streaming API</div>
+          <a href="#docs-quickstart">快速开始</a>
+          <a href="#docs-schema">返回数据结构</a>
+          <a href="#docs-events">事件协议</a>
+          <a href="#docs-parallel">并行与嵌套</a>
+          <a href="#docs-hitl">HITL 续跑</a>
+          <a href="#docs-code">JS / Python</a>
+          <a href="#docs-errors">结束与错误</a>
+          <a href="#docs-security">安全边界</a>
+        </aside>
+
+        <div class="docs-content">
+          <article class="docs-article">
+            <div class="docs-kicker">Agent Server / EventStream</div>
+            <h1>工作流流式输出接入</h1>
+            <p class="docs-lead">
+              一个请求函数返回统一、可直接渲染的执行树。顶层模型回答保持流式更新，工具调用按执行实例独立聚合，工作流工具内部节点和模型片段保留完整层级。
+            </p>
+            <div class="docs-actions">
+              <a class="secondary-button" href="./workflow-stream-client.js" download>
+                <i data-lucide="download" width="15" height="15"></i>
+                JavaScript adapter
+              </a>
+              <a class="secondary-button" href="./workflow_stream_client.py" download>
+                <i data-lucide="download" width="15" height="15"></i>
+                Python adapter
+              </a>
+              <a class="secondary-button" href="./nginx.conf" download>
+                <i data-lucide="server" width="15" height="15"></i>
+                Nginx config
+              </a>
+              <a class="secondary-button" href="./Dockerfile" download>
+                <i data-lucide="package" width="15" height="15"></i>
+                Dockerfile
+              </a>
+              <button class="primary-button" type="button" data-screen="playground">
+                <i data-lucide="play" width="15" height="15"></i>
+                打开调试页
+              </button>
+            </div>
+
+            <section class="docs-section" id="docs-quickstart">
+              <h2>快速开始</h2>
+              <p>
+                目标应用使用 app UID 调用，因此请求体需要
+                <code>is_app_uid: true</code>。该工作流的用户输入字段是 <code>q</code>。
+              </p>
+              <div class="code-block">
+                <div class="code-block-head">
+                  HTTP request
+                  <button class="icon-button" type="button" data-copy-target="http-code" title="复制请求">
+                    <i data-lucide="copy" width="13" height="13"></i>
+                  </button>
+                </div>
+                <pre id="http-code"></pre>
+              </div>
+              <div class="callout info">
+                当前接口实测返回 <strong>156</strong> 个 SSE 事件，其中三个外层工具按
+                <code>start A/B/C -&gt; end C/B/A</code> 乱序完成。适配器不会依赖到达顺序配对。
+              </div>
+              <p>
+                远端 Nginx 当前会拒绝浏览器携带 <code>X-API-Key</code> 的 CORS 预检。本页推荐使用同目录的
+                <code>nginx.conf</code> 同时托管静态文件并代理 <code>/agent_server</code>，上游固定为
+                <code>https://bg.ainnovation.com/agent_server_dev</code>。VS Code Live Server 只提供静态文件时会对 POST 返回 405，
+                不能替代这里的反向代理。页面不会在网络错误后自动重发 POST；Python、Node.js 和可信后端可直接调用完整 HTTPS 地址。
+              </p>
+            </section>
+
+            <section class="docs-section" id="docs-schema">
+              <h2>可直接渲染的数据结构</h2>
+              <p>
+                JavaScript 的 <code>runWorkflowStream()</code> 和 Python 的
+                <code>stream_workflow()</code> 返回相同字段。<code>index</code> 是实体索引，
+                <code>roots</code> 是树视图，<code>workflowViews</code> 是工作流工具的执行包含视图。
+              </p>
+              <div class="code-block">
+                <div class="code-block-head">
+                  workflow-render / v1
+                  <button class="icon-button" type="button" data-copy-target="schema-code" title="复制数据结构">
+                    <i data-lucide="copy" width="13" height="13"></i>
+                  </button>
+                </div>
+                <pre id="schema-code"></pre>
+              </div>
+              <div class="callout">
+                SSE 只提供运行实例的包含关系，不提供设计态工作流的真实连线。
+                小流程图表达的是“本次工具执行包含了哪些节点”，不是工作流编辑器 DAG；如需真实边，需要额外获取版本配置。
+              </div>
+            </section>
+
+            <section class="docs-section" id="docs-events">
+              <h2>事件协议</h2>
+              <p>每个 SSE block 以 <code>data:</code> 开始，以空行结束。空模型 chunk 可以忽略。</p>
+              <div class="contract-table-wrap">
+                <table class="contract-table">
+                  <thead>
+                    <tr>
+                      <th>Event</th>
+                      <th>用途</th>
+                      <th>关键字段</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr><td>workflow_task_start</td><td>整次运行开始</td><td>run_id, __request_id</td></tr>
+                    <tr><td>on_chain_start / end</td><td>任意节点开始与完成，未知 node_class 也按通用节点处理</td><td>node_execution_key, execution_parent_key, input_params, output_params</td></tr>
+                    <tr><td>on_chat_model_start</td><td>一次模型调用开始</td><td>event_execution_key, data(messages), node_llm_name</td></tr>
+                    <tr><td>on_chat_model_stream</td><td>模型文本、思考或工具参数增量；全部保存在 stream.chunks</td><td>event_execution_key, type, data</td></tr>
+                    <tr><td>on_chat_model_end / error</td><td>一次模型调用完成或失败；失败后可能继续 fallback</td><td>type, output, reasoning_content, error_msg</td></tr>
+                    <tr><td>on_tool_start / end</td><td>工具执行输入和最终输出</td><td>start: data；end: data.input, data.output</td></tr>
+                    <tr><td>interrupte</td><td>HITL 暂停，保存 request id 后调用 continue 接口</td><td>__request_id, data.groups</td></tr>
+                    <tr><td>workflow_task_end</td><td>运行正常完成</td><td>result.input_params</td></tr>
+                    <tr><td>workflow_task_exception / cancelled</td><td>运行失败或取消</td><td>error_msg, failure_stage</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <section class="docs-section" id="docs-parallel">
+              <h2>并行与嵌套关联</h2>
+              <ol>
+                <li>普通节点使用 <code>node_execution_key</code> 作为实体 ID。</li>
+                <li>模型和工具使用 <code>event_execution_key</code>，缺失时才组合 run id 回退。</li>
+                <li>模型调用始终挂在自己的 <code>node_execution_key</code> 下。</li>
+                <li>工具挂在 <code>execution_parent_key || node_execution_key</code> 下。</li>
+                <li>子工作流节点通过 <code>execution_parent_key</code> 挂到对应工具执行实例。</li>
+                <li>旧格式内部工具缺少完整父键时，按同一 request、node UID、tool name 的模型 tool-call 队列恢复父级。</li>
+                <li>父事件尚未到达时保留原始父键，后续构树自动恢复；仍无法唯一关联时保留为 orphan。</li>
+              </ol>
+              <p>
+                工具事件没有显式 <code>tool_type</code>。只有发现普通节点以该工具为父级后，
+                adapter 才将 <code>tool.type</code> 升级为 <code>workflow</code>。编译前即失败的工作流工具没有子节点，单靠 SSE 无法判断其类型。
+              </p>
+            </section>
+
+            <section class="docs-section" id="docs-hitl">
+              <h2>HITL 暂停与续跑</h2>
+              <p>
+                收到 <code>interrupte</code> 后，保存 <code>__request_id</code> 并渲染
+                <code>data.groups</code>。提交时调用同一 app UID 的 <code>run_continue</code>，并让续流复用暂停前的 renderer；
+                否则暂停前的节点、工具和模型片段会丢失。
+              </p>
+              <div class="code-block">
+                <div class="code-block-head">
+                  HITL continue request
+                  <button class="icon-button" type="button" data-copy-target="continue-code" title="复制续跑请求">
+                    <i data-lucide="copy" width="13" height="13"></i>
+                  </button>
+                </div>
+                <pre id="continue-code"></pre>
+              </div>
+              <p>
+                <code>groups</code> 可包含 input、single/multiple select、动态选项和旧 confirm 类型。
+                续跑响应仍使用相同 SSE 事件协议，也可能再次进入 waiting。
+              </p>
+            </section>
+
+            <section class="docs-section" id="docs-code">
+              <h2>只调用一个函数</h2>
+              <div class="model-tabs" role="tablist" aria-label="SDK language">
+                <button class="docs-language-tab active" type="button" data-language="javascript">JavaScript</button>
+                <button class="docs-language-tab" type="button" data-language="python">Python</button>
+              </div>
+              <div class="code-block" data-language-panel="javascript">
+                <div class="code-block-head">
+                  JavaScript
+                  <button class="icon-button" type="button" data-copy-target="js-code" title="复制 JavaScript">
+                    <i data-lucide="copy" width="13" height="13"></i>
+                  </button>
+                </div>
+                <pre id="js-code"></pre>
+              </div>
+              <div class="code-block hidden" data-language-panel="python">
+                <div class="code-block-head">
+                  Python
+                  <button class="icon-button" type="button" data-copy-target="python-code" title="复制 Python">
+                    <i data-lucide="copy" width="13" height="13"></i>
+                  </button>
+                </div>
+                <pre id="python-code"></pre>
+              </div>
+              <p>
+                两个函数都会对每条事件调用更新回调，并在流结束时返回最终 snapshot。
+                如果只处理已保存事件，可分别调用 <code>reduceWorkflowEvents(events)</code> 或
+                <code>reduce_workflow_events(events)</code>。
+              </p>
+            </section>
+
+            <section class="docs-section" id="docs-errors">
+              <h2>结束与错误</h2>
+              <ul>
+                <li><code>on_tool_end.data.output.success === false</code> 只标记该工具失败，整次工作流仍可能成功。</li>
+                <li><code>on_chat_model_error</code> 只标记该次模型尝试失败，不能直接失败父节点。</li>
+                <li>HTTP 200 也可能返回普通 JSON 错误；必须先检查 Content-Type 是否为 EventStream。</li>
+                <li>流 EOF 前未收到 end、exception、cancelled 或 interrupte 时，状态为 incomplete。</li>
+                <li>页面“停止”只 abort 浏览器 fetch，不承诺服务端任务已取消。</li>
+              </ul>
+            </section>
+
+            <section class="docs-section" id="docs-security">
+              <h2>安全边界</h2>
+              <div class="callout">
+                这是开发者原型。浏览器请求中的 API Key 对页面访问者可见，不能把长期生产 Key 发布到公网静态资源。
+                页面还从公共 CDN 加载图标脚本；生产环境应固定并自托管依赖，由可信后端代理请求、使用短期凭证，并限制 Key 权限和来源。
+              </div>
+              <p>
+                本页按需求预填演示 Key，但代码示例只使用 <code>&lt;YOUR_API_KEY&gt;</code>，不会把 Key 写入
+                localStorage。页面刷新后只恢复源码中的演示默认值。
+              </p>
+            </section>
+          </article>
+        </div>
+      </section>
+    </div>
+
+    <div class="prototype-switcher" aria-label="Prototype layout variants">
+      <button type="button" data-action="previous-variant" title="上一个布局" aria-label="上一个布局">
+        <i data-lucide="chevron-left" width="16" height="16"></i>
+      </button>
+      <div class="variant-label" id="variant-label">A - Workbench split</div>
+      <button type="button" data-action="next-variant" title="下一个布局" aria-label="下一个布局">
+        <i data-lucide="chevron-right" width="16" height="16"></i>
+      </button>
+    </div>
+
+    <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+    <script src="./workflow-stream-client.js"></script>
+    <script>
+      (() => {
+        'use strict'
+
+        const ENDPOINT = 'https://bg.ainnovation.com/agent_server_dev/app/run/67da9f55e94749058d8df8308e31f174'
+        const CONTINUE_ENDPOINT = ENDPOINT.replace('/app/run/', '/app/run_continue/')
+        // Demo-only credential supplied for this prototype. Do not ship a long-lived key in client code.
+        const DEFAULT_API_KEY = 'sk-project-1784707606MInYpUKpwhduQAvnC-eujRtmfNWzxb'
+        const variants = [
+          { key: 'A', className: 'variant-a', label: 'A - Workbench split' },
+          { key: 'B', className: 'variant-b', label: 'B - Conversation focus' },
+          { key: 'C', className: 'variant-c', label: 'C - Trace first' },
+        ]
+
+        const state = {
+          runs: [],
+          activeRunId: null,
+          selectedNodeId: null,
+          selectedModelId: null,
+          abortController: null,
+          renderQueued: false,
+          replay: { modelId: null, step: 0, timer: null, followTail: true },
+        }
+
+        const elements = {
+          endpoint: document.querySelector('#endpoint-input'),
+          apiKey: document.querySelector('#api-key-input'),
+          transport: document.querySelector('#transport-input'),
+          username: document.querySelector('#username-input'),
+          form: document.querySelector('#chat-form'),
+          question: document.querySelector('#question-input'),
+          send: document.querySelector('#send-button'),
+          stop: document.querySelector('#stop-button'),
+          messages: document.querySelector('#messages'),
+          traceTree: document.querySelector('#trace-tree'),
+          traceStats: document.querySelector('#trace-stats'),
+          inspector: document.querySelector('#node-inspector'),
+          requestId: document.querySelector('#trace-request-id'),
+          runMeta: document.querySelector('#run-meta'),
+          connectionDot: document.querySelector('#connection-dot'),
+          connectionLabel: document.querySelector('#connection-label'),
+          variantLabel: document.querySelector('#variant-label'),
+        }
+
+        elements.endpoint.value = ENDPOINT
+        elements.apiKey.value = DEFAULT_API_KEY
+        elements.transport.value = ['127.0.0.1', 'localhost'].includes(window.location.hostname)
+          ? 'proxy'
+          : 'direct'
+
+        const HTTP_CODE = `POST ${ENDPOINT}
+Content-Type: application/json
+Accept: text/event-stream
+X-API-Key: <YOUR_API_KEY>
+
+{
+  "__streaming": true,
+  "is_app_uid": true,
+  "__username": "developer-42",
+  "q": "查询北京今天的天气，并推荐景点和酒店"
+}`
+
+        const CONTINUE_HTTP_CODE = `POST ${CONTINUE_ENDPOINT}
+Content-Type: application/json
+Accept: text/event-stream
+X-API-Key: <YOUR_API_KEY>
+
+{
+  "__streaming": true,
+  "is_app_uid": true,
+  "__request_id": "<interrupte.__request_id>",
+  "data": [
+    { "group_id": "approval", "value": true },
+    { "group_id": "notes", "value": "继续执行" }
+  ]
+}`
+
+        const SCHEMA_CODE = `{
+  "schemaVersion": "1.1.0",
+  "revision": 156,
+  "run": {
+    "id": "request id",
+    "requestId": "request id",
+    "status": "idle | running | waiting | success | error | cancelled | incomplete",
+    "startedAt": 0,
+    "endedAt": 0,
+    "error": null,
+    "interrupt": { "groups": [], "timeout_config": {} }
+  },
+  "answer": {
+    "content": "top-level streamed answer",
+    "reasoning": "top-level reasoning",
+    "isStreaming": false,
+    "sourceNodeId": "node execution key",
+    "sourceModelCallId": "event execution key"
+  },
+  "finalOutput": { "output": "..." },
+  "index": {
+    "execution-key": {
+      "id": "execution-key",
+      "parentId": null,
+      "kind": "node | model | tool",
+      "name": "display name",
+      "nodeClass": "LLMNode",
+      "status": "running | waiting | success | error | cancelled",
+      "input": {},
+      "output": {},
+      "stream": {
+        "content": "",
+        "reasoning": "",
+        "toolCalls": [],
+        "chunks": [{ "type": "chunk | reasoning | tool_calls", "text": "delta", "data": {}, "timestamp": 0 }]
+      },
+      "children": [],
+      "tool": { "name": "get_weather", "uid": "...", "type": "tool | workflow" },
+      "model": { "uid": "...", "name": "...", "attempt": 1 }
+    }
+  },
+  "roots": [],
+  "tools": [],
+  "models": [],
+  "workflowViews": {
+    "tool-execution-key": {
+      "toolId": "tool-execution-key",
+      "rootNodeIds": [],
+      "nodeIds": [],
+      "edges": [{ "from": "...", "to": "...", "kind": "contains" }]
+    }
+  },
+  "events": [],
+  "diagnostics": { "orphans": [] }
+}`
+
+        const JS_CODE = `// Browser: load ./workflow-stream-client.js first.
+const {
+  createWorkflowRenderer,
+  runWorkflowStream,
+  continueWorkflowStream
+} = window.WorkflowStreamClient
+
+const renderer = createWorkflowRenderer()
+
+function render(renderData, event) {
+  // Called for every SSE event, including each model token.
+  renderChat(renderData.answer)
+  renderTree(renderData.roots)
+  renderToolTags(renderData.tools)
+  renderWorkflowViews(renderData.workflowViews)
+}
+
+let renderData = await runWorkflowStream({
+  endpoint: '${ENDPOINT}',
+  apiKey: '<YOUR_API_KEY>',
+  renderer,
+  input: {
+    q: '查询北京今天的天气，并推荐景点和酒店',
+    __username: 'developer-42'
+  },
+  onUpdate: render
+})
+
+if (renderData.run.status === 'waiting') {
+  const responses = await collectHitlValues(renderData.run.interrupt.groups)
+  renderData = await continueWorkflowStream({
+    endpoint: '${ENDPOINT}',
+    apiKey: '<YOUR_API_KEY>',
+    requestId: renderData.run.requestId,
+    responses,
+    renderer,
+    onUpdate: render
+  })
+}
+
+console.log(renderData.run.status, renderData.finalOutput)`
+
+        const PYTHON_CODE = `# pip install requests
+from workflow_stream_client import (
+    WorkflowRenderer,
+    continue_workflow,
+    stream_workflow,
+)
+
+def render(snapshot, event):
+    # Called for every SSE event, including each model token.
+    update_chat(snapshot["answer"])
+    update_tree(snapshot["roots"])
+    update_tool_tags(snapshot["tools"])
+    update_workflow_views(snapshot["workflowViews"])
+
+renderer = WorkflowRenderer()
+render_data = stream_workflow(
+    endpoint="${ENDPOINT}",
+    api_key="<YOUR_API_KEY>",
+    renderer=renderer,
+    inputs={
+        "q": "查询北京今天的天气，并推荐景点和酒店",
+        "__username": "developer-42",
+    },
+    on_update=render,
+)
+
+if render_data["run"]["status"] == "waiting":
+    responses = collect_hitl_values(render_data["run"]["interrupt"]["groups"])
+    render_data = continue_workflow(
+        endpoint="${ENDPOINT}",
+        api_key="<YOUR_API_KEY>",
+        request_id=render_data["run"]["requestId"],
+        responses=responses,
+        renderer=renderer,
+        on_update=render,
+    )
+
+print(render_data["run"]["status"], render_data["finalOutput"])`
+
+        document.querySelector('#http-code').textContent = HTTP_CODE
+        document.querySelector('#continue-code').textContent = CONTINUE_HTTP_CODE
+        document.querySelector('#schema-code').textContent = SCHEMA_CODE
+        document.querySelector('#js-code').textContent = JS_CODE
+        document.querySelector('#python-code').textContent = PYTHON_CODE
+
+        function escapeHtml(value) {
+          return String(value ?? '')
+            .replaceAll('&', '&amp;')
+            .replaceAll('<', '&lt;')
+            .replaceAll('>', '&gt;')
+            .replaceAll('"', '&quot;')
+            .replaceAll("'", '&#039;')
+        }
+
+        function pretty(value) {
+          if (value === undefined) return 'undefined'
+          if (typeof value === 'string') return value
+          try {
+            return JSON.stringify(value, null, 2)
+          } catch (_error) {
+            return String(value)
+          }
+        }
+
+        function statusLabel(status) {
+          return {
+            idle: '等待',
+            running: '运行中',
+            waiting: '等待输入',
+            success: '完成',
+            error: '失败',
+            cancelled: '已取消',
+            incomplete: '连接中断',
+            stopped: '本地停止',
+          }[status] || status || '未知'
+        }
+
+        function statusClass(status) {
+          if (status === 'success') return 'success'
+          if (status === 'error') return 'error'
+          if (['cancelled', 'incomplete', 'stopped', 'waiting'].includes(status)) return status
+          return status === 'running' ? 'running' : ''
+        }
+
+        function kindLabel(item) {
+          if (item.kind === 'tool') return item.tool?.type === 'workflow' ? 'Workflow tool' : 'Tool'
+          if (item.kind === 'model') return 'Model call'
+          return item.nodeClass || 'Node'
+        }
+
+        function nodeIcon(item) {
+          if (item.kind === 'tool') return item.tool?.type === 'workflow' ? 'workflow' : 'wrench'
+          if (item.kind === 'model') return 'sparkles'
+          const map = {
+            StartNode: 'play',
+            EndNode: 'circle-stop',
+            LLMNode: 'brain-circuit',
+            LoopNode: 'repeat-2',
+            HITLNode: 'hand',
+            CodeNode: 'code-2',
+            ToolHttpNode: 'globe-2',
+            ToolCodeNode: 'terminal',
+            WorkflowNode: 'workflow',
+          }
+          return map[item.nodeClass] || 'box'
+        }
+
+        function currentRun() {
+          return state.runs.find((run) => run.id === state.activeRunId) || state.runs.at(-1) || null
+        }
+
+        function localProxyEndpoint(endpoint) {
+          if (!['http:', 'https:'].includes(window.location.protocol)) return null
+          try {
+            const remote = new URL(endpoint)
+            if (remote.origin !== 'https://bg.ainnovation.com') return null
+            const path = remote.pathname.replace(/^\/agent_server_dev/, '/agent_server')
+            return `${window.location.origin}${path}${remote.search}`
+          } catch (_error) {
+            return null
+          }
+        }
+
+        function requestEndpoint(endpoint, transportMode) {
+          if (transportMode === 'direct') return endpoint
+          const proxyEndpoint = localProxyEndpoint(endpoint)
+          if (!proxyEndpoint) {
+            throw new Error('当前页面无法生成同源代理地址，请使用 HTTP(S) 页面并检查 Endpoint。')
+          }
+          return proxyEndpoint
+        }
+
+        function scheduleRender() {
+          if (state.renderQueued) return
+          state.renderQueued = true
+          requestAnimationFrame(() => {
+            state.renderQueued = false
+            renderAll()
+          })
+        }
+
+        function refreshIcons() {
+          if (window.lucide) {
+            window.lucide.createIcons({ attrs: { 'stroke-width': 1.8 } })
+          }
+        }
+
+        function welcomeMessage() {
+          return `
+            <div class="message-row assistant">
+              <div class="message-avatar"><i data-lucide="square-terminal" width="15" height="15"></i></div>
+              <div class="message-body">
+                <div class="message-author">Agent Server</div>
+                <div class="bubble">输入问题后，顶层回答会逐片显示。工具 Tag 和所有节点执行实例会同步出现在右侧追踪面板。</div>
+              </div>
+            </div>`
+        }
+
+        function renderToolChips(run) {
+          const tools = run.snapshot?.tools || []
+          if (!tools.length) return ''
+          return `<div class="tool-activity">${tools
+            .map(
+              (tool) => `
+                <button
+                  class="tool-chip"
+                  type="button"
+                  data-node-id="${escapeHtml(tool.id)}"
+                  data-run-id="${escapeHtml(run.id)}"
+                  title="查看工具输入输出"
+                >
+                  <span class="status-dot ${statusClass(tool.status)}"></span>
+                  <i data-lucide="${tool.tool?.type === 'workflow' ? 'workflow' : 'wrench'}" width="12" height="12" class="${tool.tool?.type === 'workflow' ? 'workflow-mark' : ''}"></i>
+                  <span class="chip-name">${escapeHtml(tool.name)}</span>
+                </button>`
+            )
+            .join('')}</div>`
+        }
+
+        function configText(value) {
+          if (typeof value === 'string') return value.trim()
+          return typeof value?.content === 'string' ? value.content.trim() : ''
+        }
+
+        function hitlGroupId(group, index) {
+          return String(group?.group_id || group?.id || `group-${index + 1}`)
+        }
+
+        function hitlGroupLabel(group, index) {
+          return configText(group?.title) || group?.input_config?.label ||
+            configText(group?.description) || hitlGroupId(group, index)
+        }
+
+        function hitlOptions(group) {
+          const selectConfig = group?.select_config || {}
+          const dynamic = selectConfig.dynamic_options
+          let options = []
+          if (dynamic?.enabled && Array.isArray(dynamic.resolved_data)) {
+            const labelKey = dynamic.label_key || 'label'
+            const valueKey = dynamic.value_key || 'value'
+            options = dynamic.resolved_data.map((item) => ({
+              label: item?.[labelKey] ?? item?.label ?? String(item),
+              value: item?.[valueKey] ?? item?.value ?? item,
+            }))
+          } else if (Array.isArray(selectConfig.options)) {
+            options = selectConfig.options.map((item) => ({
+              label: item?.label ?? String(item?.value ?? item),
+              value: item?.value ?? item,
+            }))
+          }
+          if (group?.type === 'confirm' && !options.length) {
+            options = [
+              { label: '继续', value: true },
+              { label: '取消', value: false },
+            ]
+          }
+          return options
+        }
+
+        function renderHitlField(group, index) {
+          const groupId = hitlGroupId(group, index)
+          const label = hitlGroupLabel(group, index)
+          const type = group?.type === 'confirm' ? 'select' : group?.type
+          if (type === 'select') {
+            const options = hitlOptions(group)
+            const multiple = group?.select_config?.select_type === 'multiple'
+            const allowCustom = Boolean(group?.select_config?.allow_custom)
+            return `
+              <div class="hitl-field" data-hitl-field="${index}">
+                <label for="hitl-${escapeHtml(groupId)}-${index}">${escapeHtml(label)}</label>
+                <select id="hitl-${escapeHtml(groupId)}-${index}" data-hitl-value ${multiple ? 'multiple' : ''} ${allowCustom ? '' : 'required'}>
+                  ${multiple ? '' : '<option value="">请选择</option>'}
+                  ${options.map((option, optionIndex) => `<option value="${optionIndex}">${escapeHtml(option.label)}</option>`).join('')}
+                </select>
+                ${allowCustom ? `<input data-hitl-custom type="text" placeholder="${escapeHtml(group?.select_config?.custom_placeholder || label)}" />` : ''}
+              </div>`
+          }
+          const inputConfig = group?.input_config || {}
+          const maxLength = Math.max(1, Number(inputConfig.max_length) || 1000)
+          return `
+            <div class="hitl-field" data-hitl-field="${index}">
+              <label for="hitl-${escapeHtml(groupId)}-${index}">${escapeHtml(label)}</label>
+              <textarea
+                id="hitl-${escapeHtml(groupId)}-${index}"
+                data-hitl-value
+                maxlength="${maxLength}"
+                placeholder="${escapeHtml(inputConfig.placeholder || label)}"
+                required
+              ></textarea>
+            </div>`
+        }
+
+        function renderHitlForm(run) {
+          const interrupt = run.snapshot?.run?.interrupt
+          if (run.status !== 'waiting' || !interrupt) return ''
+          const groups = Array.isArray(interrupt.groups) ? interrupt.groups : []
+          return `
+            <div class="hitl-panel">
+              <div class="hitl-head"><i data-lucide="hand" width="14" height="14"></i>等待人工输入</div>
+              <form class="hitl-form" data-hitl-run-id="${escapeHtml(run.id)}">
+                ${groups.map(renderHitlField).join('')}
+                <div class="hitl-actions">
+                  <button class="primary-button" type="submit" ${state.abortController ? 'disabled' : ''}>
+                    <i data-lucide="corner-down-right" width="14" height="14"></i>
+                    继续执行
+                  </button>
+                </div>
+              </form>
+            </div>`
+        }
+
+        function renderMessages() {
+          const rows = [welcomeMessage()]
+          state.runs.forEach((run) => {
+            const snapshot = run.snapshot
+            const answer = snapshot?.answer || { content: '', reasoning: '', isStreaming: false }
+            const answerText = answer.content || (run.status === 'running' ? '正在处理请求...' : '')
+            rows.push(`
+              <div class="message-row user">
+                <div class="message-body">
+                  <div class="message-author">You</div>
+                  <div class="bubble">${escapeHtml(run.question)}</div>
+                </div>
+                <div class="message-avatar"><i data-lucide="user-round" width="15" height="15"></i></div>
+              </div>
+              <div class="message-row assistant">
+                <div class="message-avatar"><i data-lucide="square-terminal" width="15" height="15"></i></div>
+                <div class="message-body">
+                  <div class="message-author">Workflow · ${escapeHtml(statusLabel(run.status))}</div>
+                  ${renderToolChips(run)}
+                  ${answer.reasoning ? `<div class="reasoning-block">${escapeHtml(answer.reasoning)}</div>` : ''}
+                  <div class="bubble ${answer.isStreaming ? 'answer-streaming' : ''}">${escapeHtml(answerText)}</div>
+                  ${renderHitlForm(run)}
+                  ${run.error ? `<div class="message-error">${escapeHtml(run.error)}</div>` : ''}
+                </div>
+              </div>`)
+          })
+          elements.messages.innerHTML = rows.join('')
+        }
+
+        function renderStats(snapshot) {
+          const stats = snapshot?.stats || {}
+          const values = [
+            [stats.eventCount || 0, 'events'],
+            [stats.nodeCount || 0, 'entities'],
+            [stats.toolCount || 0, 'tools'],
+            [stats.orphanCount || 0, 'orphans'],
+          ]
+          elements.traceStats.innerHTML = values
+            .map(([value, label]) => `<div class="trace-stat"><strong>${value}</strong><span>${label}</span></div>`)
+            .join('')
+        }
+
+        function renderTreeNode(item, depth = 0) {
+          const selected = item.id === state.selectedNodeId
+          const children = item.children || []
+          return `
+            <div class="tree-node" data-depth="${depth}">
+              <button class="tree-node-row ${selected ? 'selected' : ''}" type="button" data-node-id="${escapeHtml(item.id)}">
+                <span class="tree-node-icon"><i data-lucide="${nodeIcon(item)}" width="13" height="13"></i></span>
+                <span class="tree-node-copy">
+                  <span class="tree-node-name">${escapeHtml(item.name)}</span>
+                  <span class="tree-node-meta">${escapeHtml(kindLabel(item))}${item.orphan ? ' · ORPHAN' : ''}</span>
+                </span>
+                <span class="tree-status">${escapeHtml(statusLabel(item.status))}</span>
+              </button>
+              ${children.length ? `<div class="tree-children">${children.map((child) => renderTreeNode(child, depth + 1)).join('')}</div>` : ''}
+            </div>`
+        }
+
+        function renderTree(snapshot) {
+          if (!snapshot?.roots?.length) {
+            elements.traceTree.innerHTML = '<div class="tree-empty">运行后将在这里显示所有节点、模型调用和工具执行实例。</div>'
+            return
+          }
+          elements.traceTree.innerHTML = snapshot.roots.map((root) => renderTreeNode(root)).join('')
+        }
+
+        function descendants(item, predicate, output = []) {
+          if (!item) return output
+          ;(item.children || []).forEach((child) => {
+            if (predicate(child)) output.push(child)
+            descendants(child, predicate, output)
+          })
+          return output
+        }
+
+        function directContainedNodes(item) {
+          const result = []
+          ;(item?.children || []).forEach((child) => {
+            if (child.kind === 'node') result.push(child)
+            else result.push(...directContainedNodes(child))
+          })
+          return result
+        }
+
+        function modelCalls(item) {
+          const result = item.kind === 'model' ? [item] : []
+          return descendants(item, (child) => child.kind === 'model', result)
+        }
+
+        function renderMiniFlowBranch(node) {
+          const children = directContainedNodes(node)
+          return `
+            <div class="mini-flow-branch">
+              <button class="mini-flow-node" type="button" data-node-id="${escapeHtml(node.id)}" title="查看节点详情">
+                <span class="status-dot ${statusClass(node.status)}"></span>
+                <span>${escapeHtml(node.name)}</span>
+              </button>
+              ${children.length ? `<div class="mini-flow-children">${children.map(renderMiniFlowBranch).join('')}</div>` : ''}
+            </div>`
+        }
+
+        function renderMiniFlow(item) {
+          const roots = directContainedNodes(item)
+          if (!roots.length) return ''
+          return `
+            <div class="section-label"><i data-lucide="workflow" width="12" height="12"></i>执行包含视图</div>
+            <div class="mini-flow">${roots.map(renderMiniFlowBranch).join('')}</div>`
+        }
+
+        function replayText(model, step, type) {
+          return (model.stream?.chunks || [])
+            .slice(0, step)
+            .filter((chunk) => chunk.type === type)
+            .map((chunk) => chunk.text)
+            .join('')
+        }
+
+        function renderModelReplay(models) {
+          if (!models.length) return ''
+          const selected = models.find((model) => model.id === state.selectedModelId) || models[0]
+          if (state.selectedModelId !== selected.id) state.selectedModelId = selected.id
+          const chunks = selected.stream?.chunks || []
+          if (state.replay.modelId !== selected.id) {
+            state.replay.modelId = selected.id
+            state.replay.step = chunks.length
+            state.replay.followTail = true
+          }
+          if (state.replay.followTail) state.replay.step = chunks.length
+          const step = Math.min(state.replay.step, chunks.length)
+          const content = chunks.length
+            ? replayText(selected, step, 'chunk')
+            : selected.stream?.content || ''
+          const reasoning = chunks.length
+            ? replayText(selected, step, 'reasoning')
+            : selected.stream?.reasoning || ''
+          const toolCallChunks = chunks
+            .slice(0, step)
+            .filter((chunk) => chunk.type === 'tool_calls')
+            .map((chunk) => chunk.data)
+          return `
+            <div class="section-label"><i data-lucide="sparkles" width="12" height="12"></i>模型流回放</div>
+            <div class="model-tabs">
+              ${models
+                .map(
+                  (model, index) => `<button class="model-tab ${model.id === selected.id ? 'active' : ''}" type="button" data-model-id="${escapeHtml(model.id)}">${index + 1}. ${escapeHtml(model.name)}</button>`
+                )
+                .join('')}
+            </div>
+            <div class="replay-controls">
+              <button class="icon-button" type="button" data-action="toggle-replay" ${chunks.length ? '' : 'disabled'} title="播放模型片段" aria-label="播放模型片段">
+                <i data-lucide="${state.replay.timer ? 'pause' : 'play'}" width="13" height="13"></i>
+              </button>
+              <input type="range" min="0" max="${chunks.length}" value="${step}" data-action="replay-range" aria-label="模型流回放进度" />
+              <span class="replay-step">${step}/${chunks.length}</span>
+            </div>
+            ${reasoning ? `<div class="reasoning-block">${escapeHtml(reasoning)}</div>` : ''}
+            <pre class="stream-view">${escapeHtml(content || (step === 0 && chunks.length ? '尚未播放模型片段。' : '该模型调用没有文本 chunk。'))}</pre>
+            ${toolCallChunks.length ? `<div class="section-label"><i data-lucide="braces" width="12" height="12"></i>Tool-call deltas</div><pre class="stream-view">${escapeHtml(pretty(toolCallChunks))}</pre>` : ''}`
+        }
+
+        function renderInspector(snapshot) {
+          const item = snapshot?.index?.[state.selectedNodeId]
+          if (!item) {
+            elements.inspector.innerHTML = '<div class="inspector-empty">点击执行树中的节点查看输入、输出和模型流。</div>'
+            return
+          }
+          const models = modelCalls(item)
+          elements.inspector.innerHTML = `
+            <div class="inspector-head">
+              <span class="tree-node-icon"><i data-lucide="${nodeIcon(item)}" width="16" height="16"></i></span>
+              <div class="inspector-head-copy">
+                <div class="inspector-title">${escapeHtml(item.name)}</div>
+                <div class="inspector-id">${escapeHtml(item.id)}</div>
+              </div>
+              <span class="status-badge ${statusClass(item.status)}">${escapeHtml(statusLabel(item.status))}</span>
+            </div>
+            <div><span class="kind-badge">${escapeHtml(kindLabel(item))}</span>${item.orphan ? '<span class="orphan-flag">未关联父节点</span>' : ''}</div>
+            <div class="detail-grid">
+              <div class="detail-value"><span>Run ID</span><strong>${escapeHtml(item.runId || '-')}</strong></div>
+              <div class="detail-value"><span>Duration</span><strong>${item.durationMs == null ? '-' : `${item.durationMs} ms`}</strong></div>
+              <div class="detail-value"><span>Sub flow</span><strong>${escapeHtml(item.subFlowId || '-')}</strong></div>
+              <div class="detail-value"><span>Loop index</span><strong>${item.loopIndex == null ? '-' : escapeHtml(item.loopIndex)}</strong></div>
+            </div>
+            ${renderMiniFlow(item)}
+            ${renderModelReplay(models)}
+            <div class="section-label"><i data-lucide="log-in" width="12" height="12"></i>Input</div>
+            <pre class="json-view">${escapeHtml(pretty(item.input))}</pre>
+            <div class="section-label"><i data-lucide="log-out" width="12" height="12"></i>Output</div>
+            <pre class="json-view">${escapeHtml(pretty(item.output))}</pre>
+            ${item.errors?.length ? `<div class="section-label"><i data-lucide="triangle-alert" width="12" height="12"></i>Error</div><pre class="json-view">${escapeHtml(pretty(item.errors))}</pre>` : ''}
+          `
+        }
+
+        function updateConnection(run) {
+          const status = run?.status || 'idle'
+          elements.connectionDot.className = `status-dot ${statusClass(status)}`
+          elements.connectionLabel.textContent = statusLabel(status)
+          const busy = Boolean(state.abortController)
+          elements.send.disabled = busy
+          elements.send.classList.toggle('hidden', busy)
+          elements.stop.classList.toggle('hidden', !busy)
+          elements.requestId.textContent = run?.snapshot?.run?.requestId || 'No request'
+          elements.runMeta.textContent = run?.snapshot?.run?.requestId
+            ? `${run.transport ? `${run.transport} · ` : ''}request: ${run.snapshot.run.requestId}`
+            : 'input: q'
+        }
+
+        function renderAll() {
+          const run = currentRun()
+          const snapshot = run?.snapshot
+          if (snapshot && !snapshot.index[state.selectedNodeId]) {
+            state.selectedNodeId = snapshot.answer?.sourceNodeId || snapshot.roots?.[0]?.id || null
+          }
+          renderMessages()
+          renderStats(snapshot)
+          renderTree(snapshot)
+          renderInspector(snapshot)
+          updateConnection(run)
+          refreshIcons()
+          if (run?.status === 'running') elements.messages.scrollTop = elements.messages.scrollHeight
+        }
+
+        function browserErrorMessage(error, transportMode) {
+          const message = error?.message || String(error)
+          if (transportMode === 'proxy' && [404, 405].includes(Number(error?.status))) {
+            return '当前静态服务器没有配置 /agent_server 反向代理。请使用本目录 nginx.conf 启动 Nginx；本次 POST 未自动重试。'
+          }
+          if (!(error instanceof TypeError) || !/fetch|network|load/i.test(message)) return message
+          if (transportMode === 'direct') {
+            return '浏览器未建立跨域连接。请让远端 OPTIONS 允许 X-API-Key，或切换 Same-origin proxy。'
+          }
+          return 'Nginx 同源代理连接失败。请确认 /agent_server 的上游指向目标 agent_server_dev。'
+        }
+
+        function collectHitlResponses(form, run) {
+          const groups = run.snapshot?.run?.interrupt?.groups
+          if (!Array.isArray(groups)) return []
+          const responses = []
+          for (let index = 0; index < groups.length; index += 1) {
+            const group = groups[index]
+            const field = form.querySelector(`[data-hitl-field="${index}"]`)
+            const control = field?.querySelector('[data-hitl-value]')
+            if (!control) continue
+            const type = group?.type === 'confirm' ? 'select' : group?.type
+            let value
+            if (type === 'select') {
+              const options = hitlOptions(group)
+              const selected = [...control.selectedOptions]
+                .filter((option) => option.value !== '')
+                .map((option) => options[Number(option.value)]?.value)
+              const customControl = field.querySelector('[data-hitl-custom]')
+              const customValue = customControl?.value.trim()
+              const multiple = group?.select_config?.select_type === 'multiple'
+              if (multiple) {
+                value = customValue ? [...selected, customValue] : selected
+              } else {
+                value = customValue || selected[0]
+              }
+              if (value === undefined || value === '' || (Array.isArray(value) && !value.length)) {
+                ;(customControl || control).setCustomValidity('请选择或输入内容')
+                form.reportValidity()
+                return null
+              }
+            } else {
+              value = control.value
+            }
+            responses.push({ group_id: hitlGroupId(group, index), value })
+          }
+          return responses
+        }
+
+        async function submitContinuation(run, responses) {
+          if (state.abortController || !run?.renderer) return
+          state.activeRunId = run.id
+          const beforeEventCount = run.renderer.getData().stats.eventCount
+          run.status = 'running'
+          run.error = null
+          state.abortController = new AbortController()
+          scheduleRender()
+
+          try {
+            const username = run.username ? { __username: run.username } : {}
+            const finalSnapshot = await window.WorkflowStreamClient.continueWorkflowStream({
+              endpoint: requestEndpoint(run.endpoint, run.transportMode),
+              apiKey: run.apiKey,
+              requestId: run.snapshot.run.requestId,
+              responses,
+              input: username,
+              renderer: run.renderer,
+              signal: state.abortController.signal,
+              onUpdate(snapshot) {
+                run.snapshot = snapshot
+                run.status = snapshot.run.status
+                scheduleRender()
+              },
+            })
+            run.snapshot = finalSnapshot
+            run.status = finalSnapshot.run.status
+            run.error = finalSnapshot.run.error
+          } catch (error) {
+            const receivedContinuationEvents =
+              run.renderer.getData().stats.eventCount > beforeEventCount
+            if (error.name === 'AbortError') {
+              run.status = 'stopped'
+              run.error = '浏览器已停止接收响应；服务端任务可能仍在执行。'
+            } else {
+              run.status = receivedContinuationEvents ? 'incomplete' : 'waiting'
+              run.error = browserErrorMessage(error, run.transportMode)
+            }
+          } finally {
+            state.abortController = null
+            scheduleRender()
+          }
+        }
+
+        async function submitQuestion(question) {
+          if (state.abortController) return
+          const endpoint = elements.endpoint.value.trim()
+          const apiKey = elements.apiKey.value.trim()
+          if (!endpoint || !apiKey) {
+            elements.connectionLabel.textContent = '缺少 Endpoint 或 API Key'
+            elements.connectionDot.className = 'status-dot error'
+            return
+          }
+
+          const transportMode = elements.transport.value
+          const renderer = window.WorkflowStreamClient.createWorkflowRenderer()
+          const run = {
+            id: `run-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+            question,
+            status: 'running',
+            snapshot: renderer.getData(),
+            error: null,
+            endpoint,
+            apiKey,
+            username: elements.username.value.trim(),
+            transportMode,
+            transport: transportMode === 'proxy' ? 'same-origin proxy' : 'direct HTTPS',
+            renderer,
+          }
+          state.runs.push(run)
+          state.activeRunId = run.id
+          state.selectedNodeId = null
+          state.selectedModelId = null
+          state.abortController = new AbortController()
+          scheduleRender()
+
+          const inputs = { q: question }
+          if (run.username) inputs.__username = run.username
+
+          try {
+            const finalSnapshot = await window.WorkflowStreamClient.runWorkflowStream({
+              endpoint: requestEndpoint(endpoint, transportMode),
+              apiKey,
+              input: inputs,
+              renderer,
+              signal: state.abortController.signal,
+              onUpdate(snapshot) {
+                run.snapshot = snapshot
+                run.status = snapshot.run.status
+                scheduleRender()
+              },
+            })
+            run.snapshot = finalSnapshot
+            run.status = finalSnapshot.run.status
+            run.error = finalSnapshot.run.error
+          } catch (error) {
+            if (error.name === 'AbortError') {
+              run.status = 'stopped'
+              run.error = '浏览器已停止接收响应；服务端任务可能仍在执行。'
+            } else {
+              run.status = 'error'
+              run.error = browserErrorMessage(error, transportMode)
+            }
+          } finally {
+            state.abortController = null
+            scheduleRender()
+          }
+        }
+
+        function stopReplay() {
+          if (state.replay.timer) clearInterval(state.replay.timer)
+          state.replay.timer = null
+        }
+
+        function toggleReplay() {
+          const run = currentRun()
+          const model = run?.snapshot?.index?.[state.selectedModelId]
+          const chunks = model?.stream?.chunks || []
+          if (!chunks.length) return
+          if (state.replay.timer) {
+            stopReplay()
+            state.replay.followTail = false
+            scheduleRender()
+            return
+          }
+          state.replay.followTail = false
+          if (state.replay.step >= chunks.length) state.replay.step = 0
+          state.replay.timer = setInterval(() => {
+            state.replay.step += 1
+            if (state.replay.step >= chunks.length) stopReplay()
+            scheduleRender()
+          }, 110)
+          scheduleRender()
+        }
+
+        function setScreen(screen, updateUrl = true) {
+          document.querySelectorAll('.screen').forEach((item) => {
+            item.classList.toggle('active', item.id === `${screen}-screen`)
+          })
+          document.querySelectorAll('.top-tab').forEach((tab) => {
+            tab.classList.toggle('active', tab.dataset.screen === screen)
+          })
+          if (updateUrl) {
+            const url = new URL(window.location.href)
+            url.searchParams.set('screen', screen)
+            history.replaceState({}, '', url)
+          }
+          refreshIcons()
+        }
+
+        function setVariant(key, updateUrl = true) {
+          const variant = variants.find((item) => item.key === key) || variants[0]
+          document.body.classList.remove(...variants.map((item) => item.className), 'trace-open')
+          document.body.classList.add(variant.className)
+          elements.variantLabel.textContent = variant.label
+          if (updateUrl) {
+            const url = new URL(window.location.href)
+            url.searchParams.set('variant', variant.key)
+            history.replaceState({}, '', url)
+          }
+        }
+
+        function cycleVariant(direction) {
+          const current = variants.findIndex((item) => document.body.classList.contains(item.className))
+          const next = (current + direction + variants.length) % variants.length
+          setVariant(variants[next].key)
+        }
+
+        async function copyTarget(id, button) {
+          const target = document.getElementById(id)
+          if (!target) return
+          await navigator.clipboard.writeText(target.textContent)
+          const originalTitle = button.title
+          button.title = '已复制'
+          setTimeout(() => { button.title = originalTitle }, 1200)
+        }
+
+        document.addEventListener('click', (event) => {
+          const screenButton = event.target.closest('[data-screen]')
+          if (screenButton) setScreen(screenButton.dataset.screen)
+
+          const nodeButton = event.target.closest('[data-node-id]')
+          if (nodeButton) {
+            if (nodeButton.dataset.runId) state.activeRunId = nodeButton.dataset.runId
+            state.selectedNodeId = nodeButton.dataset.nodeId
+            state.selectedModelId = null
+            stopReplay()
+            if (document.body.classList.contains('variant-b')) document.body.classList.add('trace-open')
+            scheduleRender()
+          }
+
+          const modelButton = event.target.closest('[data-model-id]')
+          if (modelButton) {
+            state.selectedModelId = modelButton.dataset.modelId
+            stopReplay()
+            scheduleRender()
+          }
+
+          const copyButton = event.target.closest('[data-copy-target]')
+          if (copyButton) copyTarget(copyButton.dataset.copyTarget, copyButton)
+
+          const actionButton = event.target.closest('[data-action]')
+          const action = actionButton?.dataset.action
+          if (action === 'toggle-key') {
+            elements.apiKey.type = elements.apiKey.type === 'password' ? 'text' : 'password'
+          }
+          if (action === 'clear-chat') {
+            if (!state.abortController) {
+              state.runs = []
+              state.activeRunId = null
+              state.selectedNodeId = null
+              state.selectedModelId = null
+              stopReplay()
+              scheduleRender()
+            }
+          }
+          if (action === 'stop-run') state.abortController?.abort()
+          if (action === 'toggle-trace') document.body.classList.toggle('trace-open')
+          if (action === 'previous-variant') cycleVariant(-1)
+          if (action === 'next-variant') cycleVariant(1)
+          if (action === 'toggle-replay') toggleReplay()
+        })
+
+        document.addEventListener('input', (event) => {
+          if (event.target.closest('.hitl-field')) event.target.setCustomValidity('')
+          if (event.target.matches('[data-action="replay-range"]')) {
+            stopReplay()
+            state.replay.step = Number(event.target.value)
+            state.replay.followTail = false
+            scheduleRender()
+          }
+        })
+
+        document.querySelectorAll('[data-language]').forEach((button) => {
+          button.addEventListener('click', () => {
+            const language = button.dataset.language
+            document.querySelectorAll('[data-language]').forEach((item) => {
+              item.classList.toggle('active', item.dataset.language === language)
+            })
+            document.querySelectorAll('[data-language-panel]').forEach((panel) => {
+              panel.classList.toggle('hidden', panel.dataset.languagePanel !== language)
+            })
+          })
+        })
+
+        elements.form.addEventListener('submit', (event) => {
+          event.preventDefault()
+          if (state.abortController) return
+          const question = elements.question.value.trim()
+          if (!question) return
+          elements.question.value = ''
+          submitQuestion(question)
+        })
+
+        elements.messages.addEventListener('submit', (event) => {
+          const form = event.target.closest('.hitl-form')
+          if (!form) return
+          event.preventDefault()
+          if (state.abortController) return
+          const run = state.runs.find((item) => item.id === form.dataset.hitlRunId)
+          if (!run || run.status !== 'waiting') return
+          const responses = collectHitlResponses(form, run)
+          if (responses) submitContinuation(run, responses)
+        })
+
+        elements.question.addEventListener('keydown', (event) => {
+          if (event.key === 'Enter' && !event.shiftKey) {
+            event.preventDefault()
+            elements.form.requestSubmit()
+          }
+        })
+
+        document.addEventListener('keydown', (event) => {
+          if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return
+          if (event.target.closest('input, textarea, [contenteditable="true"]')) return
+          cycleVariant(event.key === 'ArrowLeft' ? -1 : 1)
+        })
+
+        const initialUrl = new URL(window.location.href)
+        const initialVariant = initialUrl.searchParams.get('variant') || 'A'
+        const initialScreen = initialUrl.searchParams.get('screen') || 'playground'
+        setVariant(initialVariant.toUpperCase(), false)
+        setScreen(initialScreen, false)
+        renderAll()
+      })()
+    </script>
+  </body>
+</html>
